@@ -4,7 +4,7 @@ var i18n = require('../../utils/i18n.js')
 var APPEARANCE_STORAGE_KEY = 'xykcb_miniapp_appearance_v1'
 var BRIDGE_IDLE_TEARDOWN_MS = 120000
 var BRIDGE_UI_WAIT_MS = 1200
-var DEFAULT_APP_TITLE = '小雨课程表'
+var DEFAULT_APP_TITLE = i18n.t('zh-cn', 'appTitle')
 var DEFAULT_BRAND_HEX = '#34c759'
 var _bridgeModCache = null
 
@@ -67,13 +67,14 @@ function readCachedAppearance(systemInfo) {
   try {
     var raw = wx.getStorageSync(APPEARANCE_STORAGE_KEY)
     if (raw && typeof raw === 'object') {
+      var cachedLang = i18n.normalizeLocale(raw.language || defaultLang)
       return {
-        language: i18n.normalizeLocale(raw.language || defaultLang),
+        language: cachedLang,
         themeMode: raw.themeMode || 'system',
         effectiveDark:
           typeof raw.effectiveDark === 'boolean' ? raw.effectiveDark : defaultDark,
         brandHex: raw.brandHex || DEFAULT_BRAND_HEX,
-        title: raw.title || i18n.t(raw.language || defaultLang, 'appTitle'),
+        title: raw.title || i18n.t(cachedLang, 'appTitle'),
       }
     }
   } catch (e) {

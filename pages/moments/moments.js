@@ -141,7 +141,10 @@ Page({
             ? baseAp.effectiveDark
             : sysInfo.theme === 'dark'
     var brandHex = sanitizeBrandHex(decodeParam(opts.bg || '') || baseAp.brandHex)
-    var appTitle = decodeParam(opts.title || '') || baseAp.title || i18n.t(lang, 'appTitle')
+    var canInheritTitle =
+      Boolean(baseAp.title) && (!opts.lang || i18n.normalizeLocale(baseAp.language) === lang)
+    var appTitle =
+      decodeParam(opts.title || '') || (canInheritTitle ? baseAp.title : '') || i18n.t(lang, 'appTitle')
 
     this._lang = lang
     this._isDark = isDark
