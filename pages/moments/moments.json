@@ -1,0 +1,6 @@
+{
+  "disableScroll": true,
+  "backgroundColor": "@bgColor",
+  "backgroundColorTop": "@bgColor",
+  "backgroundColorBottom": "@bgColor"
+}

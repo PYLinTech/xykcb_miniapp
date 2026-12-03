@@ -1,0 +1,43 @@
+<view
+  class="bridge-page {{isDark ? 'is-dark' : 'is-light'}} {{isRtl ? 'is-rtl' : ''}}"
+  style="--brand: {{brandHex}}; --brand-on: {{brandOn}};"
+>
+  <view class="bridge-center">
+    <view class="icon-tile state-{{viewState}}">
+      <image
+        wx:if="{{tileIconUri}}"
+        src="{{tileIconUri}}"
+        mode="aspectFit"
+        class="tile-icon"
+      />
+    </view>
+
+    <view class="status-line">
+      <view wx:if="{{viewState === 'working'}}" class="inline-spinner" aria-hidden="true"></view>
+      <image
+        wx:elif="{{inlineBadgeUri}}"
+        src="{{inlineBadgeUri}}"
+        mode="aspectFit"
+        class="inline-badge"
+      />
+      <text class="status-text">{{statusText}}</text>
+    </view>
+
+    <view wx:if="{{viewState === 'permission'}}" class="perm-actions">
+      <button
+        class="perm-btn perm-primary"
+        hover-class="perm-btn-hover"
+        bindtap="onTapOpenSettings"
+      >
+        {{openSettingsLabel}}
+      </button>
+      <button
+        class="perm-btn perm-secondary"
+        hover-class="perm-btn-hover"
+        bindtap="onTapPreviewSave"
+      >
+        {{previewSaveLabel}}
+      </button>
+    </view>
+  </view>
+</view>

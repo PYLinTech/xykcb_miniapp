@@ -1,0 +1,85 @@
+page {
+  height: 100%;
+  overflow: hidden;
+  background-color: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  page {
+    background-color: #000000;
+  }
+}
+
+.moments-page {
+  --brand: #34c759;
+  width: 100%;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 0 56rpx calc(48rpx + env(safe-area-inset-bottom));
+}
+
+.moments-page.is-light {
+  background-color: #ffffff;
+  color: #111827;
+  --tile-bg: #f5f7f9;
+  --tile-border: rgba(15, 23, 42, 0.06);
+  --title-color: #111827;
+  --hint-color: #6b7280;
+}
+
+.moments-page.is-dark {
+  background-color: #000000;
+  color: #f3f4f6;
+  --tile-bg: #14161b;
+  --tile-border: rgba(255, 255, 255, 0.08);
+  --title-color: #f3f4f6;
+  --hint-color: #9ca3af;
+}
+
+.moments-page.is-rtl {
+  direction: rtl;
+}
+
+.moments-center {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.icon-tile {
+  width: 120rpx;
+  height: 120rpx;
+  border-radius: 30rpx;
+  background-color: var(--tile-bg);
+  border: 1px solid var(--tile-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+.tile-icon {
+  width: 60rpx;
+  height: 60rpx;
+}
+
+.moments-title {
+  margin-top: 32rpx;
+  font-size: 34rpx;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--title-color);
+}
+
+.moments-hint {
+  margin-top: 14rpx;
+  max-width: 560rpx;
+  font-size: 27rpx;
+  line-height: 1.5;
+  color: var(--hint-color);
+}

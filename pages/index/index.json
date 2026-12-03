@@ -1,7 +1,6 @@
 {
-  "pageOrientation": "auto",
-  "navigationBarBackgroundColor": "@navBgColor",
-  "navigationBarTextStyle": "@navTxtStyle",
+  "disableScroll": true,
   "backgroundColor": "@bgColor",
-  "backgroundTextStyle": "@bgTxtStyle"
+  "backgroundColorTop": "@bgColor",
+  "backgroundColorBottom": "@bgColor"
 }

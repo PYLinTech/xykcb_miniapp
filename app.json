@@ -1,15 +1,19 @@
 {
   "darkmode": true,
   "themeLocation": "theme.json",
+  "lazyCodeLoading": "requiredComponents",
   "pages": [
     "pages/index/index",
-    "pages/redirect/redirect"
+    "pages/bridge/bridge",
+    "pages/moments/moments"
   ],
   "window": {
     "navigationBarTitleText": "小雨课程表",
     "navigationBarBackgroundColor": "@navBgColor",
     "navigationBarTextStyle": "@navTxtStyle",
     "backgroundColor": "@bgColor",
+    "backgroundColorTop": "@bgColor",
+    "backgroundColorBottom": "@bgColor",
     "backgroundTextStyle": "@bgTxtStyle"
   },
   "pageOrientation": "auto"

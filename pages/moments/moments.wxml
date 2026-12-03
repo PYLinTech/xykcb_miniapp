@@ -1,0 +1,18 @@
+<view
+  class="moments-page {{isDark ? 'is-dark' : 'is-light'}} {{isRtl ? 'is-rtl' : ''}}"
+  style="--brand: {{brandHex}};"
+>
+  <view class="moments-center">
+    <view class="icon-tile">
+      <image
+        wx:if="{{tileIconUri}}"
+        src="{{tileIconUri}}"
+        mode="aspectFit"
+        class="tile-icon"
+      />
+    </view>
+
+    <text class="moments-title">{{appTitle}}</text>
+    <text class="moments-hint">{{hintText}}</text>
+  </view>
+</view>
