@@ -162,10 +162,16 @@ Page({
     var self = this
     this._cleanupTimer = setTimeout(function () {
       self._cleanupTimer = null
-      if (!self._unloaded && hasBridgeTempDir()) {
+      if (
+        !self._unloaded &&
+        !self._bridge &&
+        !self._session &&
+        !self._bridgeUi &&
+        hasBridgeTempDir()
+      ) {
         getBridgeMod().cleanBridgeTempDir()
       }
-    }, 4000)
+    }, 5000)
   },
 
   _bindThemeListener: function () {

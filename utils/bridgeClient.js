@@ -122,6 +122,33 @@ function concatHeadBytes(prev, nextBytes, maxLen) {
   return out
 }
 
+function ensureDirSync(fs, dir) {
+  if (!fs || !dir) return
+  try {
+    fs.accessSync(dir)
+  } catch (e) {
+    try {
+      fs.mkdirSync(dir, true)
+    } catch (err) {
+      // ignore if concurrent mkdir succeeded
+    }
+  }
+}
+
+function removeEmptyTxDirSafe(fs, filePath) {
+  if (!fs || !filePath || typeof fs.rmdirSync !== 'function') return
+  var slash = filePath.lastIndexOf('/')
+  if (slash <= 0) return
+  var parentDir = filePath.slice(0, slash)
+  if (parentDir.indexOf('/xykcb_bridge/') > 0) {
+    try {
+      fs.rmdirSync(parentDir)
+    } catch (e) {
+      // ignore missing or non-empty directory
+    }
+  }
+}
+
 function unlinkFileSafe(filePath, wxApi) {
   if (!filePath) return
   var api = wxApi || (typeof wx !== 'undefined' ? wx : null)
@@ -132,6 +159,37 @@ function unlinkFileSafe(filePath, wxApi) {
   } catch (e) {
     // ignore missing file
   }
+  removeEmptyTxDirSafe(fs, filePath)
+}
+
+function removeTreeFallback(fs, dirPath) {
+  var names = fs.readdirSync(dirPath)
+  for (var i = 0; i < names.length; i += 1) {
+    var fullPath = dirPath + '/' + names[i]
+    try {
+      fs.unlinkSync(fullPath)
+    } catch (e) {
+      var removed = false
+      if (typeof fs.rmdirSync === 'function') {
+        try {
+          fs.rmdirSync(fullPath, true)
+          removed = true
+        } catch (err) {
+          // fallback to manual recursion
+        }
+      }
+      if (!removed) {
+        try {
+          removeTreeFallback(fs, fullPath)
+          if (typeof fs.rmdirSync === 'function') {
+            fs.rmdirSync(fullPath)
+          }
+        } catch (innerErr) {
+          // ignore single-entry errors
+        }
+      }
+    }
+  }
 }
 
 function cleanBridgeTempDir(options) {
@@ -141,22 +199,20 @@ function cleanBridgeTempDir(options) {
   var userDataPath = opts.userDataPath || (wxApi.env && wxApi.env.USER_DATA_PATH)
   if (!userDataPath) return
   var dir = userDataPath + '/xykcb_bridge'
-  var maxAgeMs = typeof opts.maxAgeMs === 'number' ? opts.maxAgeMs : 3600000
   var fs = wxApi.getFileSystemManager()
+  if (!fs) return
+  if (typeof fs.rmdirSync === 'function') {
+    try {
+      fs.rmdirSync(dir, true)
+      return
+    } catch (e) {
+      // fallback to manual cleanup
+    }
+  }
   try {
-    var names = fs.readdirSync(dir)
-    var now = Date.now()
-    for (var i = 0; i < names.length; i += 1) {
-      var fullPath = dir + '/' + names[i]
-      try {
-        var stat = fs.statSync(fullPath)
-        var mtimeMs = stat && stat.lastModifiedTime ? stat.lastModifiedTime * 1000 : 0
-        if (!mtimeMs || now - mtimeMs > maxAgeMs) {
-          fs.unlinkSync(fullPath)
-        }
-      } catch (e) {
-        // ignore single-file errors
-      }
+    removeTreeFallback(fs, dir)
+    if (typeof fs.rmdirSync === 'function') {
+      fs.rmdirSync(dir)
     }
   } catch (e) {
     // directory may not exist yet
@@ -403,6 +459,7 @@ BridgeClient.prototype._unlinkSafe = function (filePath) {
   } catch (e) {
     // ignore missing file
   }
+  removeEmptyTxDirSafe(this.fs, filePath)
 }
 
 BridgeClient.prototype._scheduleReconnect = function () {
@@ -491,18 +548,13 @@ BridgeClient.prototype._flushPending = function () {
   this._pumpUploads()
 }
 
-BridgeClient.prototype._ensureBridgeDir = function () {
-  var dir = this.userDataPath + '/xykcb_bridge'
-  try {
-    this.fs.accessSync(dir)
-  } catch (e) {
-    try {
-      this.fs.mkdirSync(dir, true)
-    } catch (err) {
-      // ignore if concurrent mkdir succeeded
-    }
-  }
+BridgeClient.prototype._ensureDir = function (dir) {
+  ensureDirSync(this.fs, dir)
   return dir
+}
+
+BridgeClient.prototype._ensureBridgeDir = function () {
+  return this._ensureDir(this.userDataPath + '/xykcb_bridge')
 }
 
 BridgeClient.prototype._failIncoming = function (id, reason) {
@@ -655,7 +707,8 @@ BridgeClient.prototype._handleTextMessage = function (raw) {
 
     var dir = this._ensureBridgeDir()
     var safeName = sanitizeFilename(rawFilename)
-    var filePath = dir + '/' + Date.now() + '_' + id.slice(0, 6) + '_' + safeName
+    var txDir = this._ensureDir(dir + '/' + String(Date.now()))
+    var filePath = txDir + '/' + safeName
     var tx = {
       id: id,
       meta: {
@@ -668,6 +721,7 @@ BridgeClient.prototype._handleTextMessage = function (raw) {
         totalChunks: totalChunks,
         sha256: sha256,
       },
+      dirPath: txDir,
       filePath: filePath,
       totalChunks: totalChunks,
       chunkSize: chunkSize,
@@ -756,6 +810,7 @@ BridgeClient.prototype._handleBinaryMessage = function (rawBuffer) {
         chunkBytes.byteOffset + chunkBytes.byteLength
       )
       if (tx.nextExpected === 0) {
+        this._ensureDir(tx.dirPath)
         this.fs.writeFileSync(tx.filePath, chunkBuf)
       } else {
         this.fs.appendFileSync(tx.filePath, chunkBuf)
