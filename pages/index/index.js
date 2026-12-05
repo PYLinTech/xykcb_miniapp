@@ -134,6 +134,8 @@ Page({
     this._pendingBridgeUiEvents = []
     this._pendingBridgeUiTimer = null
     this._idleTimer = null
+    this._bridgeLastActivityAt = 0
+    this._bridgeIdleTimeoutMs = BRIDGE_IDLE_TEARDOWN_MS
     this._cleanupTimer = null
     this._unloaded = false
     this._loadingVisible = false
@@ -197,8 +199,11 @@ Page({
     }
     this._flushDeferredActions()
     if (this._bridge) {
-      this._bridge.resume()
-      this._touchBridgeActivity()
+      if (this._bridge.terminated || this._isBridgeIdleExpired()) {
+        this._teardownBridge()
+      } else {
+        this._bridge.resume()
+      }
     }
   },
 
@@ -501,19 +506,53 @@ Page({
     }
   },
 
+  _resolveBridgeIdleTimeoutMs: function (expiresIdleSeconds) {
+    var sec = typeof expiresIdleSeconds === 'number' ? expiresIdleSeconds : Number(expiresIdleSeconds) || 0
+    if (sec > 0 && isFinite(sec)) {
+      return Math.min(BRIDGE_IDLE_TEARDOWN_MS, Math.max(30000, Math.round((sec - 15) * 1000)))
+    }
+    return BRIDGE_IDLE_TEARDOWN_MS
+  },
+
+  _isBridgeBusy: function () {
+    if (!this._bridge) return false
+    var hasActiveIncoming = Object.keys(this._bridge.incomingFiles || {}).length > 0
+    var hasActiveOutgoing = Object.keys(this._bridge.outgoingUploads || {}).length > 0
+    var hasPendingUploads = (this._bridge.pendingUploads || []).length > 0
+    var hasActiveHandlers = (this._bridge.activeFileHandlers || 0) > 0
+    return Boolean(
+      this._bridge.uploadBusy ||
+        hasActiveIncoming ||
+        hasActiveOutgoing ||
+        hasPendingUploads ||
+        hasActiveHandlers ||
+        this._nativeModalBusy > 0 ||
+        this._bridgeUi
+    )
+  },
+
+  _isBridgeIdleExpired: function () {
+    if (!this._bridge || this._bridgeLastActivityAt <= 0 || this._isBridgeBusy()) {
+      return false
+    }
+    return Date.now() - this._bridgeLastActivityAt >= this._bridgeIdleTimeoutMs
+  },
+
   _attachBridgeSession: function (session) {
     if (this._unloaded || !session || !session.roomId) return
     if (
       this._session &&
       this._session.roomId === session.roomId &&
       this._bridge &&
-      !this._bridge.terminated
+      !this._bridge.terminated &&
+      !this._isBridgeIdleExpired()
     ) {
       this._touchBridgeActivity()
       this._bridge.resume()
       return
     }
     this._teardownBridge()
+    this._bridgeIdleTimeoutMs = this._resolveBridgeIdleTimeoutMs(session.expiresIdleSeconds)
     this._session = session
     this._startBridgeClient(session)
     this._touchBridgeActivity()
@@ -525,27 +564,17 @@ Page({
       this._idleTimer = null
     }
     if (this._unloaded || !this._bridge) return
+    this._bridgeLastActivityAt = Date.now()
     var self = this
     this._idleTimer = setTimeout(function () {
       self._idleTimer = null
       if (!self._bridge) return
-      var hasActiveIncoming = Object.keys(self._bridge.incomingFiles || {}).length > 0
-      var hasActiveOutgoing = Object.keys(self._bridge.outgoingUploads || {}).length > 0
-      var hasPendingUploads = (self._bridge.pendingUploads || []).length > 0
-      var hasActiveHandlers = (self._bridge.activeFileHandlers || 0) > 0
-      if (
-        self._bridge.uploadBusy ||
-        hasActiveIncoming ||
-        hasActiveOutgoing ||
-        hasPendingUploads ||
-        hasActiveHandlers ||
-        self._nativeModalBusy > 0
-      ) {
+      if (self._isBridgeBusy()) {
         self._touchBridgeActivity()
         return
       }
       self._teardownBridge()
-    }, BRIDGE_IDLE_TEARDOWN_MS)
+    }, this._bridgeIdleTimeoutMs)
   },
 
   _runWhenVisible: function (fn) {
@@ -591,6 +620,8 @@ Page({
       clearTimeout(this._idleTimer)
       this._idleTimer = null
     }
+    this._bridgeLastActivityAt = 0
+    this._bridgeIdleTimeoutMs = BRIDGE_IDLE_TEARDOWN_MS
     if (this._bridge) {
       this._bridge.close()
       this._bridge = null
@@ -716,6 +747,18 @@ Page({
           return
         }
         self._enqueuePendingBridgeUiEvent({ kind: 'integrity', reason: reason, meta: meta })
+      },
+      onSessionTerminated: function () {
+        if (self._bridge !== client) return
+        if (self._idleTimer) {
+          clearTimeout(self._idleTimer)
+          self._idleTimer = null
+        }
+        self._bridge = null
+        self._session = null
+        self._bridgeLastActivityAt = 0
+        self._bridgeIdleTimeoutMs = BRIDGE_IDLE_TEARDOWN_MS
+        self._clearPendingBridgeUiEvents('SESSION_TERMINATED')
       },
     })
     this._bridge = client

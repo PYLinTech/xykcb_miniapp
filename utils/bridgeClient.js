@@ -1,8 +1,8 @@
 var bridgeCrypto = require('./crypto.js')
 
 var CHUNK_SIZE_BYTES = 131072 // 128 KiB
-var MAX_CHUNK_SIZE_BYTES = 262144 // 256 KiB
-var MAX_TRANSFER_BYTES = 20 * 1024 * 1024
+var MAX_CHUNK_SIZE_BYTES = 524288 // 512 KiB
+var MAX_TRANSFER_BYTES = 50 * 1024 * 1024
 var WINDOW_CHUNKS = 8
 var ACK_EVERY_CHUNKS = 4
 var HEADER_BYTES = 20
@@ -234,6 +234,7 @@ function BridgeClient(options) {
   this.onScanQrRequest = options.onScanQrRequest || null
   this.onIntegrityError = options.onIntegrityError || null
   this.onStatusChange = options.onStatusChange || null
+  this.onSessionTerminated = options.onSessionTerminated || null
 
   this.socketTask = null
   this.isOpen = false
@@ -242,6 +243,7 @@ function BridgeClient(options) {
   this.closedByCaller = false
   this.terminated = false
   this.reconnectAttempt = 0
+  this.consecutivePreOpenCloses = 0
   this.reconnectTimer = null
 
   this.pendingJsonQueue = []
@@ -279,6 +281,7 @@ BridgeClient.prototype.connect = function () {
   }
 
   var self = this
+  var openedThisSocket = false
   var url = appendQueryToken(this.wsUrl, this.hostToken)
   var task = this.wxApi.connectSocket({
     url: url,
@@ -287,6 +290,8 @@ BridgeClient.prototype.connect = function () {
         self.socketTask = null
         self.isOpen = false
         self.peerVerified = false
+        if (self.onStatusChange) self.onStatusChange(false)
+        if (!openedThisSocket && self._recordPreOpenFailure()) return
         self._scheduleReconnect()
       }
     },
@@ -299,9 +304,11 @@ BridgeClient.prototype.connect = function () {
       clearTimeout(self._errorFallbackTimer)
       self._errorFallbackTimer = null
     }
+    openedThisSocket = true
     self.isOpen = true
     self.peerVerified = false
     self.reconnectAttempt = 0
+    self.consecutivePreOpenCloses = 0
     if (self.onStatusChange) self.onStatusChange(true)
     self._myNonce = generateHexId(16)
     var mac = bridgeCrypto.hmacSha256Hex(
@@ -336,14 +343,17 @@ BridgeClient.prototype.connect = function () {
     if (self.onStatusChange) self.onStatusChange(false)
     var code = ev && typeof ev.code === 'number' ? ev.code : 1006
     if (code === 4000 || code === 4001) {
-      self.terminated = true
-      self.pendingJsonQueue = []
-      self._abortActiveTransfers('SESSION_TERMINATED')
-      self._drainPendingUploads('SESSION_TERMINATED')
+      self._terminateSession('SESSION_TERMINATED')
       return
     }
     self._abortActiveTransfers('SOCKET_CLOSED')
     if (!self.closedByCaller) {
+      if (!openedThisSocket && self._recordPreOpenFailure()) {
+        return
+      }
+      if (openedThisSocket) {
+        self.consecutivePreOpenCloses = 0
+      }
       self._scheduleReconnect()
     }
   })
@@ -360,10 +370,57 @@ BridgeClient.prototype.connect = function () {
       if (self.onStatusChange) self.onStatusChange(false)
       self._abortActiveTransfers('SOCKET_ERROR')
       if (!self.closedByCaller && !self.terminated) {
+        if (!openedThisSocket && self._recordPreOpenFailure()) {
+          return
+        }
         self._scheduleReconnect()
       }
     }, 500)
   })
+}
+
+BridgeClient.prototype._recordPreOpenFailure = function () {
+  this.consecutivePreOpenCloses += 1
+  if (this.consecutivePreOpenCloses >= 3) {
+    this._terminateSession('SESSION_TERMINATED')
+    return true
+  }
+  return false
+}
+
+BridgeClient.prototype._terminateSession = function (reason) {
+  if (this.terminated) return
+  var endReason = reason || 'SESSION_TERMINATED'
+  this.terminated = true
+  if (this._errorFallbackTimer) {
+    clearTimeout(this._errorFallbackTimer)
+    this._errorFallbackTimer = null
+  }
+  if (this.reconnectTimer) {
+    clearTimeout(this.reconnectTimer)
+    this.reconnectTimer = null
+  }
+  if (this.socketTask) {
+    var task = this.socketTask
+    this.socketTask = null
+    try {
+      task.close({ code: 1000, reason: endReason, fail: function () {} })
+    } catch (e) {
+      // ignore
+    }
+  }
+  this.isOpen = false
+  this.peerVerified = false
+  this.pendingJsonQueue = []
+  this._abortActiveTransfers(endReason)
+  this._drainPendingUploads(endReason)
+  if (this.onSessionTerminated) {
+    try {
+      this.onSessionTerminated(endReason)
+    } catch (e) {
+      // ignore
+    }
+  }
 }
 
 BridgeClient.prototype.resume = function () {

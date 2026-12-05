@@ -1,3 +1,4 @@
+var config = require('../../config.js')
 var i18n = require('../../utils/i18n.js')
 var bridgeClient = require('../../utils/bridgeClient.js')
 var visuals = require('../../utils/bridgeVisuals.js')
@@ -251,6 +252,7 @@ Page({
         var wsUrl = decodeParam(opts.ws || '').trim()
         var sessionKey = decodeParam(opts.k || '').trim()
         var closeToken = decodeParam(opts.c || '').trim()
+        var expiresIdleSeconds = Number(decodeParam(opts.idle || '')) || 0
         if (
           /^[a-zA-Z0-9_-]{4,128}$/.test(roomId) &&
           hostToken.length >= 16 &&
@@ -265,6 +267,7 @@ Page({
             wsUrl: wsUrl,
             sessionKey: sessionKey,
             closeToken: closeToken,
+            expiresIdleSeconds: expiresIdleSeconds,
           })
         }
       }
@@ -597,7 +600,7 @@ Page({
     var reqId = req && typeof req.reqId === 'string' ? req.reqId : ''
     if (!reqId || this._unloaded) return
     var maxBytes =
-      typeof req.maxBytes === 'number' && req.maxBytes > 0 ? req.maxBytes : 20 * 1024 * 1024
+      typeof req.maxBytes === 'number' && req.maxBytes > 0 ? req.maxBytes : config.MAX_UPLOAD_BYTES
     this._clearConnectWatchdog()
     this._actionStarted = true
 
